@@ -605,7 +605,7 @@ export async function createMatch(data: {
     }
 
     return createdMatch;
-  });
+  }, { maxWait: 10000, timeout: 30000 });
 
   revalidatePath("/");
   revalidatePath("/matches");
@@ -723,7 +723,7 @@ export async function updateMatch(
     }
 
     return match;
-  });
+  }, { maxWait: 10000, timeout: 30000 });
 
   revalidatePath("/");
   revalidatePath("/matches");
@@ -1882,6 +1882,298 @@ export async function getUnassignedMatches() {
     },
     orderBy: { date: "desc" },
   });
+}
+
+// ==========================================
+// ANALYTICS DATA PROVIDER
+// ==========================================
+
+export async function getAnalyticsData() {
+  const [matches, players, teams, seasons] = await Promise.all([
+    prisma.match.findMany({
+      include: {
+        homeTeam: {
+          select: {
+            id: true,
+            name: true,
+            shortName: true,
+            color: true,
+            logoUrl: true,
+          },
+        },
+        awayTeam: {
+          select: {
+            id: true,
+            name: true,
+            shortName: true,
+            color: true,
+            logoUrl: true,
+          },
+        },
+        goals: {
+          select: {
+            id: true,
+            teamId: true,
+            playerId: true,
+            minute: true,
+            isOwnGoal: true,
+            orderIndex: true,
+            player: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+          },
+          orderBy: { orderIndex: "asc" },
+        },
+        participations: {
+          select: {
+            id: true,
+            teamId: true,
+            playerId: true,
+            player: {
+              select: {
+                id: true,
+                name: true,
+                jerseyNumber: true,
+                position: true,
+              },
+            },
+          },
+        },
+        season: {
+          select: {
+            id: true,
+            name: true,
+            startDate: true,
+            endDate: true,
+          },
+        },
+      },
+      orderBy: { date: "asc" },
+    }),
+    prisma.player.findMany({
+      include: {
+        team: {
+          select: {
+            id: true,
+            name: true,
+            shortName: true,
+            color: true,
+          },
+        },
+      },
+      orderBy: { name: "asc" },
+    }),
+    prisma.team.findMany({
+      select: {
+        id: true,
+        name: true,
+        shortName: true,
+        color: true,
+        logoUrl: true,
+      },
+      orderBy: { name: "asc" },
+    }),
+    prisma.season.findMany({
+      orderBy: { startDate: "desc" },
+    }),
+  ]);
+
+  return {
+    matches: matches.map((m) => ({
+      ...m,
+      date: m.date.toISOString(),
+      createdAt: m.createdAt.toISOString(),
+      updatedAt: m.updatedAt.toISOString(),
+      season: m.season
+        ? {
+            ...m.season,
+            startDate: m.season.startDate.toISOString(),
+            endDate: m.season.endDate.toISOString(),
+          }
+        : null,
+    })),
+    players: players.map((p) => ({
+      ...p,
+      createdAt: p.createdAt.toISOString(),
+      updatedAt: p.updatedAt.toISOString(),
+    })),
+    teams,
+    seasons: seasons.map((s) => ({
+      ...s,
+      startDate: s.startDate.toISOString(),
+      endDate: s.endDate.toISOString(),
+      createdAt: s.createdAt.toISOString(),
+      updatedAt: s.updatedAt.toISOString(),
+    })),
+  };
+}
+
+// ==========================================
+// TACTICAL LINEUP BUILDER ACTIONS
+// ==========================================
+
+const LINEUP_PREFIX = "<!-- JANBAAZ_LINEUP_DATA:";
+const LINEUP_SUFFIX = "-->";
+
+export async function getLineupInitialData() {
+  const [teams, matches] = await Promise.all([
+    prisma.team.findMany({
+      include: {
+        players: {
+          orderBy: [{ jerseyNumber: "asc" }, { name: "asc" }],
+        },
+      },
+      orderBy: { name: "asc" },
+    }),
+    prisma.match.findMany({
+      include: {
+        homeTeam: true,
+        awayTeam: true,
+        participations: {
+          include: {
+            player: true,
+          },
+        },
+      },
+      orderBy: { date: "desc" },
+      take: 60,
+    }),
+  ]);
+
+  return {
+    teams: teams.map((t) => ({
+      id: t.id,
+      name: t.name,
+      shortName: t.shortName,
+      color: t.color,
+      logoUrl: t.logoUrl,
+      players: t.players.map((p) => ({
+        id: p.id,
+        name: p.name,
+        jerseyNumber: p.jerseyNumber,
+        position: p.position,
+        teamId: p.teamId,
+      })),
+    })),
+    matches: matches.map((m) => {
+      let savedLineups: Record<string, any> = {};
+      if (m.notes) {
+        const matchRegex = new RegExp(`${LINEUP_PREFIX}([\\s\\S]*?)${LINEUP_SUFFIX}`);
+        const found = m.notes.match(matchRegex);
+        if (found) {
+          try {
+            savedLineups = JSON.parse(found[1]);
+          } catch {
+            savedLineups = {};
+          }
+        }
+      }
+
+      return {
+        id: m.id,
+        title: m.title,
+        location: m.location,
+        date: m.date.toISOString(),
+        status: m.status,
+        notes: m.notes,
+        homeTeamId: m.homeTeamId,
+        awayTeamId: m.awayTeamId,
+        homeTeam: {
+          id: m.homeTeam.id,
+          name: m.homeTeam.name,
+          shortName: m.homeTeam.shortName,
+          color: m.homeTeam.color,
+        },
+        awayTeam: {
+          id: m.awayTeam.id,
+          name: m.awayTeam.name,
+          shortName: m.awayTeam.shortName,
+          color: m.awayTeam.color,
+        },
+        participations: m.participations.map((p) => ({
+          id: p.id,
+          teamId: p.teamId,
+          playerId: p.playerId,
+          player: {
+            id: p.player.id,
+            name: p.player.name,
+            jerseyNumber: p.player.jerseyNumber,
+            position: p.player.position,
+            teamId: p.teamId || p.player.teamId,
+          },
+        })),
+        savedLineups,
+      };
+    }),
+  };
+}
+
+export async function saveMatchLineup(
+  matchId: string,
+  teamId: string,
+  lineupData: any
+) {
+  await assertWritable();
+  const match = await prisma.match.findUnique({
+    where: { id: matchId },
+    select: { id: true, notes: true },
+  });
+
+  if (!match) throw new Error("Match not found");
+
+  const existingNotes = match.notes || "";
+  let lineupsMap: Record<string, any> = {};
+
+  const matchRegex = new RegExp(`${LINEUP_PREFIX}([\\s\\S]*?)${LINEUP_SUFFIX}`);
+  const matchFound = existingNotes.match(matchRegex);
+  if (matchFound) {
+    try {
+      lineupsMap = JSON.parse(matchFound[1]);
+    } catch {
+      lineupsMap = {};
+    }
+  }
+
+  lineupsMap[teamId] = {
+    ...lineupData,
+    savedAt: new Date().toISOString(),
+  };
+
+  const newPayload = `${LINEUP_PREFIX}${JSON.stringify(lineupsMap)}${LINEUP_SUFFIX}`;
+  const cleanNotes = existingNotes.replace(matchRegex, "").trim();
+  const updatedNotes = cleanNotes ? `${cleanNotes}\n\n${newPayload}` : newPayload;
+
+  await prisma.match.update({
+    where: { id: matchId },
+    data: { notes: updatedNotes },
+  });
+
+  revalidatePath(`/matches/${matchId}`);
+  revalidatePath("/lineup");
+  return { success: true };
+}
+
+export async function getMatchLineup(matchId: string, teamId: string) {
+  const match = await prisma.match.findUnique({
+    where: { id: matchId },
+    select: { id: true, notes: true },
+  });
+
+  if (!match || !match.notes) return null;
+
+  const matchRegex = new RegExp(`${LINEUP_PREFIX}([\\s\\S]*?)${LINEUP_SUFFIX}`);
+  const matchFound = match.notes.match(matchRegex);
+  if (!matchFound) return null;
+
+  try {
+    const lineupsMap = JSON.parse(matchFound[1]);
+    return lineupsMap[teamId] || null;
+  } catch {
+    return null;
+  }
 }
 
 

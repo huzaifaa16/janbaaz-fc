@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Menu, Plus, Shield, Users, Trophy } from "lucide-react";
+import { Menu, Plus, Shield, Users, Trophy, LineChart, Shirt } from "lucide-react";
 
 interface NavbarProps {
   onOpenSidebar: () => void;
@@ -56,6 +56,22 @@ export function Navbar({ onOpenSidebar }: NavbarProps) {
         >
           <Trophy className="h-3.5 w-3.5 text-amber-400" />
           <span>Leaderboard</span>
+        </Link>
+
+        <Link
+          href="/analytics"
+          className="hidden lg:flex items-center gap-2 rounded-xl border border-white/[0.08] bg-surface/60 px-3.5 py-2 text-xs font-semibold text-slate-300 hover:bg-surface hover:text-white transition-all hover:border-pitch/30"
+        >
+          <LineChart className="h-3.5 w-3.5 text-pitch" />
+          <span>Analytics</span>
+        </Link>
+
+        <Link
+          href="/lineup"
+          className="hidden xl:flex items-center gap-2 rounded-xl border border-white/[0.08] bg-surface/60 px-3.5 py-2 text-xs font-semibold text-slate-300 hover:bg-surface hover:text-white transition-all hover:border-pitch/30"
+        >
+          <Shirt className="h-3.5 w-3.5 text-pitch" />
+          <span>Lineup</span>
         </Link>
 
         <Link

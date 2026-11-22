@@ -15,6 +15,8 @@ import {
   X,
   Flame,
   Activity,
+  LineChart,
+  Shirt,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -30,7 +32,9 @@ const navItems = [
   { href: "/seasons", label: "Seasons", icon: CalendarDays },
   { href: "/matches/new", label: "New Match", icon: PlusCircle, highlight: true },
   { href: "/matches", label: "Match History", icon: History },
+  { href: "/lineup", label: "Tactical Lineup", icon: Shirt },
   { href: "/leaderboard", label: "Leaderboard", icon: Trophy },
+  { href: "/analytics", label: "Analytics", icon: LineChart },
   { href: "/statistics", label: "Statistics & H2H", icon: BarChart3 },
   { href: "/settings", label: "Settings & Backup", icon: Settings },
 ];
