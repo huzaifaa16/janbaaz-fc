@@ -1885,3 +1885,128 @@ export async function getUnassignedMatches() {
 }
 
 
+
+export async function getAnalyticsData() {
+  const [matches, players, teams, seasons] = await Promise.all([
+    prisma.match.findMany({
+      include: {
+        homeTeam: {
+          select: {
+            id: true,
+            name: true,
+            shortName: true,
+            color: true,
+            logoUrl: true,
+          },
+        },
+        awayTeam: {
+          select: {
+            id: true,
+            name: true,
+            shortName: true,
+            color: true,
+            logoUrl: true,
+          },
+        },
+        goals: {
+          select: {
+            id: true,
+            teamId: true,
+            playerId: true,
+            minute: true,
+            isOwnGoal: true,
+            orderIndex: true,
+            player: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+          },
+          orderBy: { orderIndex: "asc" },
+        },
+        participations: {
+          select: {
+            id: true,
+            teamId: true,
+            playerId: true,
+            player: {
+              select: {
+                id: true,
+                name: true,
+                jerseyNumber: true,
+                position: true,
+              },
+            },
+          },
+        },
+        season: {
+          select: {
+            id: true,
+            name: true,
+            startDate: true,
+            endDate: true,
+          },
+        },
+      },
+      orderBy: { date: "asc" },
+    }),
+    prisma.player.findMany({
+      include: {
+        team: {
+          select: {
+            id: true,
+            name: true,
+            shortName: true,
+            color: true,
+          },
+        },
+      },
+      orderBy: { name: "asc" },
+    }),
+    prisma.team.findMany({
+      select: {
+        id: true,
+        name: true,
+        shortName: true,
+        color: true,
+        logoUrl: true,
+      },
+      orderBy: { name: "asc" },
+    }),
+    prisma.season.findMany({
+      orderBy: { startDate: "desc" },
+    }),
+  ]);
+
+  return {
+    matches: matches.map((m) => ({
+      ...m,
+      date: m.date.toISOString(),
+      createdAt: m.createdAt.toISOString(),
+      updatedAt: m.updatedAt.toISOString(),
+      season: m.season
+        ? {
+            ...m.season,
+            startDate: m.season.startDate.toISOString(),
+            endDate: m.season.endDate.toISOString(),
+          }
+        : null,
+    })),
+    players: players.map((p) => ({
+      ...p,
+      createdAt: p.createdAt.toISOString(),
+      updatedAt: p.updatedAt.toISOString(),
+    })),
+    teams,
+    seasons: seasons.map((s) => ({
+      ...s,
+      startDate: s.startDate.toISOString(),
+      endDate: s.endDate.toISOString(),
+      createdAt: s.createdAt.toISOString(),
+      updatedAt: s.updatedAt.toISOString(),
+    })),
+  };
+}
+
+// ==========================================

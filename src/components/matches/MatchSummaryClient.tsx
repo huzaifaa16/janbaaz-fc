@@ -19,11 +19,14 @@ import {
   Loader2,
   Award,
   Sparkles,
+  Camera,
 } from "lucide-react";
 import { deleteMatch } from "@/lib/actions";
 import { formatDate } from "@/lib/utils";
 import confetti from "canvas-confetti";
 import { toPng } from "html-to-image";
+import { MatchCardGeneratorModal } from "./cards/MatchCardGeneratorModal";
+import { JANBAAZ_LOGO_DATA_URL } from "@/lib/janbaaz-logo";
 
 interface MatchSummaryClientProps {
   match: any;
@@ -35,6 +38,7 @@ export function MatchSummaryClient({ match }: MatchSummaryClientProps) {
   const summaryRef = useRef<HTMLDivElement>(null);
   const [exporting, setExporting] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [isCardModalOpen, setIsCardModalOpen] = useState(false);
 
   // Trigger celebration confetti on mount
   useEffect(() => {
@@ -142,19 +146,30 @@ export function MatchSummaryClient({ match }: MatchSummaryClientProps) {
         </Link>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* Export PNG */}
+          {/* GENERATE MATCH CARD STUDIO */}
+          <button
+            type="button"
+            onClick={() => setIsCardModalOpen(true)}
+            className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-pitch via-pitch-hover to-pitch px-4 sm:px-5 py-2.5 text-xs sm:text-sm font-black text-navy-950 shadow-glow hover:shadow-glowLg transition-all hover:scale-105 active:scale-95"
+            title="Open studio to customize, preview, and download shareable match graphics"
+          >
+            <Camera className="h-4 w-4 stroke-[2.5]" />
+            <span>📸 Generate Match Card</span>
+          </button>
+
+          {/* Quick PNG Download */}
           <button
             onClick={handleExportPNG}
             disabled={exporting}
-            className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-pitch via-pitch-hover to-pitch px-4 py-2.5 text-xs font-black text-navy-950 shadow-glow hover:shadow-glowLg disabled:opacity-60 transition-all hover:scale-105 active:scale-95"
-            title="Download high-resolution image for Instagram & WhatsApp"
+            className="inline-flex items-center gap-2 rounded-2xl bg-surface/90 border border-white/[0.1] px-3.5 py-2.5 text-xs font-semibold text-slate-200 hover:bg-surface hover:text-white transition-colors"
+            title="Quick download full summary layout as PNG"
           >
             {exporting ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              <Download className="h-4 w-4 stroke-[2.5]" />
+              <Download className="h-4 w-4 text-slate-400" />
             )}
-            <span>Export Match Card (PNG)</span>
+            <span>Quick PNG</span>
           </button>
 
           {/* Print Layout */}
@@ -206,12 +221,26 @@ export function MatchSummaryClient({ match }: MatchSummaryClientProps) {
           style={{ backgroundColor: match.awayTeam.color }}
         />
 
+        {/* JANBAAZ FC Watermark Crest in Background (Subtly Blurry & Atmospheric) */}
+        <div className="absolute inset-0 flex items-center justify-center pointer-events-none select-none overflow-hidden z-0">
+          <img
+            src={JANBAAZ_LOGO_DATA_URL}
+            alt="JANBAAZ FC Watermark"
+            className="w-[340px] sm:w-[480px] md:w-[540px] aspect-square object-contain opacity-[0.14] blur-[3px] scale-105 filter mix-blend-screen transition-opacity"
+          />
+        </div>
+
         {/* Card Header: Tournament / Date / Venue */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-6 border-b border-white/[0.08]">
+        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-6 border-b border-white/[0.08]">
           <div>
             <div className="flex items-center gap-2.5">
-              <span className="font-display font-black text-lg tracking-tight text-white">
-                Football<span className="text-pitch neon-text">Hub</span>
+              <img
+                src={JANBAAZ_LOGO_DATA_URL}
+                alt="JANBAAZ FC Logo"
+                className="h-7 w-7 object-contain rounded-lg drop-shadow-[0_0_8px_rgba(0,245,155,0.4)]"
+              />
+              <span className="font-display font-black text-lg tracking-tight text-white uppercase">
+                JANBAAZ <span className="text-pitch neon-text">FC</span>
               </span>
               <span className="rounded-full bg-pitch/15 px-2.5 py-0.5 text-[10px] font-extrabold text-pitch border border-pitch/30 uppercase tracking-widest font-mono">
                 Official Scoreboard
@@ -237,7 +266,16 @@ export function MatchSummaryClient({ match }: MatchSummaryClientProps) {
         </div>
 
         {/* BROADCAST SCOREBOARD ARENA */}
-        <div className="rounded-3xl bg-surface/90 border border-white/[0.1] p-6 sm:p-8 backdrop-blur-xl shadow-glass relative overflow-hidden">
+        <div className="rounded-3xl bg-surface/85 border border-white/[0.1] p-6 sm:p-8 backdrop-blur-xl shadow-glass relative overflow-hidden">
+          {/* Subtle logo glow in arena */}
+          <div className="absolute inset-0 flex items-center justify-center pointer-events-none select-none z-0">
+            <img
+              src={JANBAAZ_LOGO_DATA_URL}
+              alt="JANBAAZ FC Arena Crest"
+              className="w-48 sm:w-64 md:w-80 aspect-square object-contain opacity-[0.10] blur-[2.5px] filter mix-blend-screen"
+            />
+          </div>
+
           <div className="grid grid-cols-7 items-center text-center gap-3 relative z-10">
             {/* HOME TEAM */}
             <div className="col-span-3 flex flex-col items-center">
@@ -420,23 +458,43 @@ export function MatchSummaryClient({ match }: MatchSummaryClientProps) {
         </div>
 
         {/* Match Notes */}
-        {match.notes && (
-          <div className="rounded-2xl bg-surface/60 border border-white/[0.06] p-4">
-            <div className="text-[11px] font-bold uppercase text-slate-400 tracking-wider mb-1 font-mono">
-              Post-Match Highlights & Notes
+        {(() => {
+          const cleanNotes = (match.notes || "")
+            .replace(/<!-- JANBAAZ_LINEUP_DATA:[\s\S]*?-->/g, "")
+            .trim();
+          if (!cleanNotes) return null;
+          return (
+            <div className="rounded-2xl bg-surface/60 border border-white/[0.06] p-4">
+              <div className="text-[11px] font-bold uppercase text-slate-400 tracking-wider mb-1 font-mono">
+                Post-Match Highlights & Notes
+              </div>
+              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed italic">
+                &ldquo;{cleanNotes}&rdquo;
+              </p>
             </div>
-            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed italic">
-              &ldquo;{match.notes}&rdquo;
-            </p>
-          </div>
-        )}
+          );
+        })()}
 
         {/* Watermark Footer for Instagram / WhatsApp PNG */}
-        <div className="pt-4 border-t border-white/[0.06] flex items-center justify-between text-[11px] text-slate-400 font-mono">
-          <span>Generated via JANBAAZ FC</span>
-          <span>JANBAAZ FC</span>
+        <div className="relative z-10 pt-4 border-t border-white/[0.06] flex items-center justify-between text-[11px] text-slate-400 font-mono">
+          <div className="flex items-center gap-2">
+            <img
+              src={JANBAAZ_LOGO_DATA_URL}
+              alt="JANBAAZ FC"
+              className="h-4 w-4 object-contain rounded-full"
+            />
+            <span>JANBAAZ FC Official Match Summary</span>
+          </div>
+          <span>Verified Fixture</span>
         </div>
       </div>
+
+      {/* MATCH CARD STUDIO MODAL */}
+      <MatchCardGeneratorModal
+        isOpen={isCardModalOpen}
+        onClose={() => setIsCardModalOpen(false)}
+        match={match}
+      />
     </div>
   );
 }

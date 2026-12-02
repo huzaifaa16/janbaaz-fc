@@ -32,6 +32,7 @@ const navItems = [
   { href: "/matches", label: "Match History", icon: History },
   { href: "/leaderboard", label: "Leaderboard", icon: Trophy },
   { href: "/statistics", label: "Statistics & H2H", icon: BarChart3 },
+  { href: "/analytics", label: "Analytics", icon: Activity },
   { href: "/settings", label: "Settings & Backup", icon: Settings },
 ];
 
