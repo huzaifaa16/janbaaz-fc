@@ -151,14 +151,14 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-2">
                 <span className="h-2 w-2 rounded-full bg-pitch animate-pulse" />
-                <span className="text-xs font-bold text-slate-200">SQLite Engine</span>
+                <span className="text-xs font-bold text-slate-200">PostgreSQL Engine</span>
               </div>
               <span className="text-[10px] text-pitch font-mono font-bold bg-pitch/10 px-1.5 py-0.5 rounded">
                 Active
               </span>
             </div>
             <p className="text-[11px] text-slate-400 leading-relaxed">
-              Auto-persisted local database. Ready for matches & statistics.
+              Connected cloud database. Ready for matches & statistics.
             </p>
           </div>
         </div>
@@ -166,3 +166,4 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     </>
   );
 }
+
