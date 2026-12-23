@@ -23,16 +23,18 @@ model Team {
 }
 
 model Player {
-  id             String               @id @default(cuid())
-  name           String
-  jerseyNumber   Int?
-  position       String? // e.g. GK, DEF, MID, FWD
-  teamId         String
-  team           Team                 @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  createdAt      DateTime             @default(now())
-  updatedAt      DateTime             @updatedAt
-  goalsScored    GoalEvent[]          @relation("ScoredByPlayer")
-  participations MatchParticipation[]
+  id                String               @id @default(cuid())
+  name              String
+  jerseyNumber      Int?
+  position          String? // e.g. GK, DEF, MID, FWD
+  teamId            String
+  team              Team                 @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  baseGoals         Int                  @default(0)
+  baseMatchesPlayed Int                  @default(0)
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+  goalsScored       GoalEvent[]          @relation("ScoredByPlayer")
+  participations    MatchParticipation[]
 }
 
 model Match {

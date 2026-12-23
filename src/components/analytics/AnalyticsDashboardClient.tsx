@@ -310,6 +310,7 @@ export function AnalyticsDashboardClient({
           <PlayerAnalytics
             players={initialData.players}
             matches={filteredMatches}
+            includeHistoricalBase={filters.timeScope === "all"}
           />
         )}
 

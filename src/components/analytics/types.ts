@@ -63,6 +63,8 @@ export interface AnalyticsPlayer {
   name: string;
   jerseyNumber: number | null;
   position: string | null;
+  baseGoals?: number;
+  baseMatchesPlayed?: number;
   teamId: string;
   team: {
     id: string;

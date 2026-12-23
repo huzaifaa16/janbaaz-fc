@@ -98,6 +98,13 @@ export async function getTeam(id: string) {
 
   return {
     ...team,
+    players: team.players.map((p) => ({
+      ...p,
+      _count: {
+        ...p._count,
+        goalsScored: p._count.goalsScored + (p.baseGoals || 0),
+      },
+    })),
     allMatches,
     stats: {
       played: allMatches.length,
@@ -210,7 +217,7 @@ export async function deleteTeam(id: string) {
 // ==========================================
 
 export async function getPlayers(teamId?: string) {
-  return await prisma.player.findMany({
+  const players = await prisma.player.findMany({
     where: teamId ? { teamId } : undefined,
     include: {
       team: true,
@@ -225,6 +232,14 @@ export async function getPlayers(teamId?: string) {
     },
     orderBy: { name: "asc" },
   });
+
+  return players.map((p) => ({
+    ...p,
+    _count: {
+      participations: p._count.participations + (p.baseMatchesPlayed || 0),
+      goalsScored: p._count.goalsScored + (p.baseGoals || 0),
+    },
+  }));
 }
 
 export async function getPlayer(id: string) {
@@ -264,8 +279,8 @@ export async function getPlayer(id: string) {
 
   const validGoals = player.goalsScored.filter((g) => !g.isOwnGoal);
   const ownGoals = player.goalsScored.filter((g) => g.isOwnGoal);
-  const totalGoals = validGoals.length;
-  const matchesPlayed = player.participations.length;
+  const totalGoals = validGoals.length + (player.baseGoals || 0);
+  const matchesPlayed = player.participations.length + (player.baseMatchesPlayed || 0);
   const goalsPerMatch = matchesPlayed > 0 ? Number((totalGoals / matchesPlayed).toFixed(2)) : 0;
 
   // Calculate hat tricks (matches where player scored >= 3 valid goals)
@@ -850,8 +865,8 @@ export async function getDashboardStats() {
 
   const topScorers = topScorersRaw
     .map((p) => {
-      const goals = p.goalsScored.length;
-      const matches = p.participations.length;
+      const goals = p.goalsScored.length + (p.baseGoals || 0);
+      const matches = p.participations.length + (p.baseMatchesPlayed || 0);
       return {
         id: p.id,
         name: p.name,
@@ -915,8 +930,10 @@ export async function getLeaderboard() {
   });
 
   const ranked = players.map((p) => {
-    const totalGoals = p.goalsScored.length;
-    const matchesPlayed = p.participations.length;
+    const baseGoals = p.baseGoals || 0;
+    const baseMatches = p.baseMatchesPlayed || 0;
+    const totalGoals = p.goalsScored.length + baseGoals;
+    const matchesPlayed = p.participations.length + baseMatches;
     const goalsPerMatch =
       matchesPlayed > 0 ? Number((totalGoals / matchesPlayed).toFixed(2)) : 0;
 
@@ -932,8 +949,8 @@ export async function getLeaderboard() {
     const previousParticipations = p.participations.filter(
       (participation) => participation.matchId !== latestMatch?.id
     );
-    const previousTotalGoals = previousGoals.length;
-    const previousMatchesPlayed = previousParticipations.length;
+    const previousTotalGoals = previousGoals.length + baseGoals;
+    const previousMatchesPlayed = previousParticipations.length + baseMatches;
     const previousGoalsPerMatch =
       previousMatchesPlayed > 0
         ? Number((previousTotalGoals / previousMatchesPlayed).toFixed(2))

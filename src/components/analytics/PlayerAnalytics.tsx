@@ -43,9 +43,14 @@ import { formatDate } from "@/lib/utils";
 interface PlayerAnalyticsProps {
   players: AnalyticsPlayer[];
   matches: AnalyticsMatch[];
+  includeHistoricalBase?: boolean;
 }
 
-export function PlayerAnalytics({ players, matches }: PlayerAnalyticsProps) {
+export function PlayerAnalytics({
+  players,
+  matches,
+  includeHistoricalBase = false,
+}: PlayerAnalyticsProps) {
   const [mounted, setMounted] = useState(false);
   const [selectedPlayerId, setSelectedPlayerId] = useState<string>(
     players.length > 0 ? players[0].id : ""
@@ -66,7 +71,7 @@ export function PlayerAnalytics({ players, matches }: PlayerAnalyticsProps) {
   );
 
   const stats = selectedPlayer
-    ? getPlayerPerformance(selectedPlayer, matches)
+    ? getPlayerPerformance(selectedPlayer, matches, undefined, includeHistoricalBase)
     : null;
 
   if (!selectedPlayer || !stats) {

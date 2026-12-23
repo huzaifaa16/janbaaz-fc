@@ -224,7 +224,8 @@ export interface PlayerMatchEntry {
 export function getPlayerPerformance(
   player: AnalyticsPlayer,
   matches: AnalyticsMatch[],
-  allMatchesForCareer?: AnalyticsMatch[]
+  allMatchesForCareer?: AnalyticsMatch[],
+  includeHistoricalBase = false
 ) {
   // Sort chronologically
   const sorted = [...matches].sort(
@@ -319,15 +320,20 @@ export function getPlayerPerformance(
   }
 
   // Aggregated player metrics
-  const totalMatches = playerMatches.length;
-  const totalGoals = runningGoals;
+  const baseMatches = includeHistoricalBase ? player.baseMatchesPlayed || 0 : 0;
+  const baseGoals = includeHistoricalBase ? player.baseGoals || 0 : 0;
+  const totalMatches = playerMatches.length + baseMatches;
+  const totalGoals = runningGoals + baseGoals;
   const totalAssists = runningAssists;
   const goalsPerMatch = totalMatches > 0 ? Number((totalGoals / totalMatches).toFixed(2)) : 0;
 
   const wins = playerMatches.filter((m) => m.result === "W").length;
   const draws = playerMatches.filter((m) => m.result === "D").length;
   const losses = playerMatches.filter((m) => m.result === "L").length;
-  const winPercentage = totalMatches > 0 ? Number(((wins / totalMatches) * 100).toFixed(1)) : 0;
+  const winPercentage =
+    playerMatches.length > 0
+      ? Number(((wins / playerMatches.length) * 100).toFixed(1))
+      : 0;
   const hatTricks = playerMatches.filter((m) => m.isHatTrick).length;
 
   // Best scoring match
