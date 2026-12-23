@@ -3,6 +3,7 @@
 import prisma from "./prisma";
 import { revalidatePath } from "next/cache";
 import { calculateSeasonEndDate, getSeasonStatus, formatDate } from "./utils";
+import { DEDICATED_TEAMS, type DedicatedTeamSlug } from "./dedicated-teams";
 
 async function assertWritable() {
   if (process.env.APP_READ_ONLY === "true") {
@@ -2027,3 +2028,277 @@ export async function getAnalyticsData() {
 }
 
 // ==========================================
+
+// ==========================================
+// DEDICATED TEAM PERFORMANCE DASHBOARDS
+// ==========================================
+
+export async function getDedicatedTeamDashboard(slug: DedicatedTeamSlug) {
+  const config = DEDICATED_TEAMS[slug];
+  if (!config) return null;
+
+  const rosterIds = config.roster.map((r) => r.playerId);
+
+  const [team, matches, rosterPlayers] = await Promise.all([
+    prisma.team.findUnique({
+      where: { id: config.teamId },
+    }),
+    prisma.match.findMany({
+      where: {
+        OR: [{ homeTeamId: config.teamId }, { awayTeamId: config.teamId }],
+      },
+      include: {
+        homeTeam: true,
+        awayTeam: true,
+        goals: {
+          where: {
+            playerId: { in: rosterIds },
+          },
+          orderBy: { orderIndex: "asc" },
+        },
+        participations: {
+          where: {
+            playerId: { in: rosterIds },
+          },
+        },
+        season: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+      },
+      orderBy: [{ date: "desc" }, { createdAt: "desc" }],
+    }),
+    prisma.player.findMany({
+      where: {
+        id: { in: rosterIds },
+      },
+    }),
+  ]);
+
+  if (!team) return null;
+
+  const completedMatches = matches.filter(
+    (m) => m.status === "COMPLETED" || !m.status
+  );
+  const scheduledMatchesCount = matches.length - completedMatches.length;
+
+  let wins = 0;
+  let draws = 0;
+  let losses = 0;
+  let goalsScored = 0;
+  let goalsConceded = 0;
+
+  for (const m of completedMatches) {
+    const isHome = m.homeTeamId === config.teamId;
+    const teamScore = isHome ? m.homeScore : m.awayScore;
+    const oppScore = isHome ? m.awayScore : m.homeScore;
+
+    goalsScored += teamScore;
+    goalsConceded += oppScore;
+
+    if (teamScore > oppScore) wins += 1;
+    else if (teamScore < oppScore) losses += 1;
+    else draws += 1;
+  }
+
+  const totalMatchesPlayed = completedMatches.length;
+  const winRatio =
+    totalMatchesPlayed > 0
+      ? Number(((wins / totalMatchesPlayed) * 100).toFixed(1))
+      : 0;
+
+  const playerRecordMap = new Map(rosterPlayers.map((p) => [p.id, p]));
+
+  const playerStats = config.roster.map((member) => {
+    const dbPlayer = playerRecordMap.get(member.playerId);
+
+    let matchesFromRecords = 0;
+    let goalsFromRecords = 0;
+    let hatTricks = 0;
+    let pWins = 0;
+    let pDraws = 0;
+    let pLosses = 0;
+
+    let highestScoringMatch: {
+      matchId: string;
+      date: string;
+      opponentName: string;
+      opponentShortName: string;
+      teamScore: number;
+      opponentScore: number;
+      goals: number;
+    } | null = null;
+
+    for (const m of completedMatches) {
+      const participation = m.participations.find(
+        (p) => p.playerId === member.playerId
+      );
+      const validTeamGoals = m.goals.filter(
+        (g) =>
+          g.playerId === member.playerId &&
+          g.teamId === config.teamId &&
+          !g.isOwnGoal
+      );
+
+      const playedForThisTeam =
+        participation !== undefined
+          ? participation.teamId === config.teamId
+          : validTeamGoals.length > 0;
+
+      if (!playedForThisTeam) continue;
+
+      matchesFromRecords += 1;
+
+      const isHome = m.homeTeamId === config.teamId;
+      const teamScore = isHome ? m.homeScore : m.awayScore;
+      const opponentScore = isHome ? m.awayScore : m.homeScore;
+      const opponentTeam = isHome ? m.awayTeam : m.homeTeam;
+
+      if (teamScore > opponentScore) pWins += 1;
+      else if (teamScore < opponentScore) pLosses += 1;
+      else pDraws += 1;
+
+      const goalsInMatch = validTeamGoals.length;
+      goalsFromRecords += goalsInMatch;
+
+      if (goalsInMatch >= 3) {
+        hatTricks += 1;
+      }
+
+      if (
+        goalsInMatch > 0 &&
+        (!highestScoringMatch || goalsInMatch > highestScoringMatch.goals)
+      ) {
+        highestScoringMatch = {
+          matchId: m.id,
+          date: m.date.toISOString(),
+          opponentName: opponentTeam.name,
+          opponentShortName:
+            opponentTeam.shortName || opponentTeam.name.slice(0, 3).toUpperCase(),
+          teamScore,
+          opponentScore,
+          goals: goalsInMatch,
+        };
+      }
+    }
+
+    const appliesHistoricalBase = dbPlayer?.teamId === config.teamId;
+    const baseGoals = appliesHistoricalBase ? dbPlayer?.baseGoals || 0 : 0;
+    const baseMatches = appliesHistoricalBase
+      ? dbPlayer?.baseMatchesPlayed || 0
+      : 0;
+
+    const matchesPlayed = matchesFromRecords + baseMatches;
+    const totalGoals = goalsFromRecords + baseGoals;
+    const goalsPerMatch =
+      matchesPlayed > 0
+        ? Number((totalGoals / matchesPlayed).toFixed(2))
+        : 0;
+    const winRate =
+      matchesFromRecords > 0
+        ? Number(((pWins / matchesFromRecords) * 100).toFixed(1))
+        : 0;
+
+    return {
+      id: member.playerId,
+      name: member.displayName,
+      dbName: dbPlayer?.name || member.displayName,
+      jerseyNumber: dbPlayer?.jerseyNumber ?? null,
+      position: member.roleLabel || dbPlayer?.position || null,
+      roleLabel: member.roleLabel || null,
+      matchesPlayed,
+      matchesFromRecords,
+      goalsScored: totalGoals,
+      goalsFromRecords,
+      goalsPerMatch,
+      hatTricks,
+      wins: pWins,
+      draws: pDraws,
+      losses: pLosses,
+      winRate,
+      highestScoringMatch,
+      hasHistoricalBase: baseGoals > 0 || baseMatches > 0,
+    };
+  });
+
+  const sortedPlayers = [...playerStats].sort((a, b) => {
+    if (b.goalsScored !== a.goalsScored) return b.goalsScored - a.goalsScored;
+    if (b.hatTricks !== a.hatTricks) return b.hatTricks - a.hatTricks;
+    if (b.goalsPerMatch !== a.goalsPerMatch)
+      return b.goalsPerMatch - a.goalsPerMatch;
+    return a.matchesPlayed - b.matchesPlayed;
+  });
+
+  const maxGoals = Math.max(0, ...sortedPlayers.map((p) => p.goalsScored));
+  const highestScorers =
+    maxGoals > 0
+      ? sortedPlayers.filter((p) => p.goalsScored === maxGoals)
+      : [];
+
+  const maxHatTricks = Math.max(0, ...sortedPlayers.map((p) => p.hatTricks));
+  const hatTrickKings =
+    maxHatTricks > 0
+      ? sortedPlayers.filter((p) => p.hatTricks === maxHatTricks)
+      : [];
+
+  const recentMatches = completedMatches.slice(0, 8).map((m) => {
+    const isHome = m.homeTeamId === config.teamId;
+    const teamScore = isHome ? m.homeScore : m.awayScore;
+    const opponentScore = isHome ? m.awayScore : m.homeScore;
+    const opponent = isHome ? m.awayTeam : m.homeTeam;
+    const result: "W" | "D" | "L" =
+      teamScore > opponentScore ? "W" : teamScore < opponentScore ? "L" : "D";
+
+    return {
+      id: m.id,
+      title: m.title,
+      location: m.location,
+      date: m.date.toISOString(),
+      seasonName: m.season?.name || null,
+      teamScore,
+      opponentScore,
+      opponentName: opponent.name,
+      opponentShortName:
+        opponent.shortName || opponent.name.slice(0, 3).toUpperCase(),
+      opponentColor: opponent.color,
+      isHome,
+      result,
+    };
+  });
+
+  return {
+    slug: config.slug,
+    tagline: config.tagline,
+    team: {
+      id: team.id,
+      name: team.name,
+      shortName: team.shortName || team.name.slice(0, 3).toUpperCase(),
+      color: team.color,
+    },
+    stats: {
+      totalMatchesPlayed,
+      scheduledMatchesCount,
+      wins,
+      losses,
+      draws,
+      goalsScored,
+      goalsConceded,
+      goalDifference: goalsScored - goalsConceded,
+      avgGoalsScored:
+        totalMatchesPlayed > 0
+          ? Number((goalsScored / totalMatchesPlayed).toFixed(2))
+          : 0,
+      avgGoalsConceded:
+        totalMatchesPlayed > 0
+          ? Number((goalsConceded / totalMatchesPlayed).toFixed(2))
+          : 0,
+      winRatio,
+    },
+    highestScorers,
+    hatTrickKings,
+    players: sortedPlayers,
+    recentMatches,
+  };
+}

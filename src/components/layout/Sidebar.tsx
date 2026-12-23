@@ -25,6 +25,8 @@ interface SidebarProps {
 
 const navItems = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/wasi-xi", label: "Wasi XI", icon: Shield },
+  { href: "/sana-xi", label: "Sana XI", icon: Shield },
   { href: "/teams", label: "Teams", icon: Shield },
   { href: "/players", label: "Players", icon: Users },
   { href: "/seasons", label: "Seasons", icon: CalendarDays },
